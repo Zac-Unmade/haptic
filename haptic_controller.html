@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Haptic Controller</title>
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #18181c;
+    --surface2: #222228;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0f0;
+    --text-muted: #888;
+    --accent: #7f77dd;
+    --accent-glow: rgba(127,119,221,0.18);
+    --accent-dim: #3c3489;
+    --green: #1d9e75;
+    --red: #e24b4a;
+    --amber: #ef9f27;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'SF Pro Display', BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 20px;
+    gap: 24px;
+  }
+
+  h1 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* Status pill */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--text-muted);
+    transition: all 0.3s;
+    min-width: 220px;
+    justify-content: center;
+  }
+  #status-bar.connected { border-color: rgba(29,158,117,0.4); color: #5dcaa5; background: rgba(29,158,117,0.08); }
+  #status-bar.error     { border-color: rgba(226,75,74,0.4);  color: #f09595; background: rgba(226,75,74,0.08); }
+
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  #status-bar.connected .dot { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse-dot 2s infinite; }
+  #status-bar.error .dot     { background: var(--red); }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* Main button */
+  #btn-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ring-1 { width: 180px; height: 180px; }
+  .ring-2 { width: 220px; height: 220px; }
+  .ring-3 { width: 260px; height: 260px; }
+
+  .fire .ring-1 { animation: ripple 0.6s ease-out forwards; }
+  .fire .ring-2 { animation: ripple 0.6s 0.08s ease-out forwards; }
+  .fire .ring-3 { animation: ripple 0.6s 0.16s ease-out forwards; }
+  @keyframes ripple {
+    from { opacity: 0.7; transform: scale(0.7); }
+    to   { opacity: 0;   transform: scale(1); }
+  }
+
+  #vibrate-btn {
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: none;
+    background: var(--surface2);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 0.12s, background 0.2s;
+    outline: none;
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 1.5px var(--border);
+    -webkit-user-select: none; user-select: none;
+  }
+  #vibrate-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  #vibrate-btn:not(:disabled):active {
+    transform: scale(0.93);
+    background: var(--accent-glow);
+  }
+  #vibrate-btn svg {
+    width: 36px; height: 36px;
+    stroke: var(--accent);
+    transition: stroke 0.2s;
+  }
+  #vibrate-btn span {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  #vibrate-btn.sending svg { stroke: #fff; }
+  #vibrate-btn.sending span { color: #fff; }
+
+  /* Connect / disconnect */
+  .action-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 10px 20px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+    letter-spacing: 0.02em;
+  }
+  .action-btn:hover { background: var(--surface2); color: var(--text); border-color: rgba(255,255,255,0.15); }
+  .action-btn.primary {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .action-btn.primary:hover { background: var(--accent); }
+  .action-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  #btn-row { display: flex; gap: 10px; }
+
+  /* Log */
+  #log-wrap {
+    width: 100%;
+    max-width: 360px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    max-height: 130px;
+    overflow-y: auto;
+  }
+  #log { display: flex; flex-direction: column; gap: 4px; }
+  .log-line {
+    font-size: 12px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+  .log-line.ok  { color: #5dcaa5; }
+  .log-line.err { color: #f09595; }
+  .log-line.tx  { color: var(--accent); }
+
+  /* compat warning */
+  #compat-warn {
+    display: none;
+    background: rgba(239,159,39,0.1);
+    border: 1px solid rgba(239,159,39,0.3);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    font-size: 12px;
+    color: #fac775;
+    max-width: 340px;
+    line-height: 1.6;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<h1>Haptic Controller</h1>
+
+<div id="status-bar">
+  <div class="dot"></div>
+  <span id="status-text">Not connected</span>
+</div>
+
+<div id="btn-wrap">
+  <div class="ring ring-1"></div>
+  <div class="ring ring-2"></div>
+  <div class="ring ring-3"></div>
+
+  <button id="vibrate-btn" disabled aria-label="Trigger vibration">
+    <!-- vibration wave icon -->
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M2 12c1-3 3-5 5-5s4 2 5 5-2 5-5 5-4-2-5-5z"/>
+      <path d="M15 8c1.5 1.2 2.5 2.6 2.5 4s-1 2.8-2.5 4"/>
+      <path d="M18.5 5.5C21 7.5 22.5 9.6 22.5 12s-1.5 4.5-4 6.5"/>
+    </svg>
+    <span>Vibrate</span>
+  </button>
+</div>
+
+<div id="btn-row">
+  <button class="action-btn primary" id="connect-btn">Connect via BLE</button>
+  <button class="action-btn" id="disconnect-btn" disabled>Disconnect</button>
+</div>
+
+<div id="log-wrap" aria-live="polite" aria-label="Connection log">
+  <div id="log">
+    <div class="log-line">▶ Ready. Tap "Connect via BLE" to start.</div>
+  </div>
+</div>
+
+<div id="compat-warn">
+  ⚠ Web Bluetooth requires Chrome on Android or desktop Chrome/Edge.<br>
+  Safari and Firefox are not supported.
+</div>
+
+<script>
+const SERVICE_UUID        = '12345678-1234-1234-1234-123456789abc';
+const CHARACTERISTIC_UUID = '12345678-1234-1234-1234-123456789abd';
+
+const statusBar    = document.getElementById('status-bar');
+const statusText   = document.getElementById('status-text');
+const connectBtn   = document.getElementById('connect-btn');
+const disconnectBtn= document.getElementById('disconnect-btn');
+const vibrateBtn   = document.getElementById('vibrate-btn');
+const btnWrap      = document.getElementById('btn-wrap');
+const logEl        = document.getElementById('log');
+const compatWarn   = document.getElementById('compat-warn');
+
+let device = null;
+let characteristic = null;
+
+function addLog(msg, type = '') {
+  const el = document.createElement('div');
+  el.className = 'log-line' + (type ? ' ' + type : '');
+  const ts = new Date().toLocaleTimeString('en-GB', {hour12:false});
+  el.textContent = `[${ts}] ${msg}`;
+  logEl.appendChild(el);
+  logEl.parentElement.scrollTop = logEl.parentElement.scrollHeight;
+}
+
+function setStatus(label, state) {
+  statusBar.className = state || '';
+  statusText.textContent = label;
+}
+
+function setConnected(yes) {
+  connectBtn.disabled    = yes;
+  disconnectBtn.disabled = !yes;
+  vibrateBtn.disabled    = !yes;
+  if (!yes) setStatus('Not connected', '');
+}
+
+function triggerRipple() {
+  btnWrap.classList.remove('fire');
+  void btnWrap.offsetWidth;
+  btnWrap.classList.add('fire');
+  setTimeout(() => btnWrap.classList.remove('fire'), 800);
+}
+
+if (!navigator.bluetooth) {
+  compatWarn.style.display = 'block';
+  connectBtn.disabled = true;
+  addLog('Web Bluetooth not available in this browser.', 'err');
+}
+
+connectBtn.addEventListener('click', async () => {
+  try {
+    addLog('Scanning for "HapticController"…');
+    setStatus('Scanning…', '');
+
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'HapticController' }],
+      optionalServices: [SERVICE_UUID]
+    });
+
+    addLog(`Found: ${device.name}`, 'ok');
+    setStatus('Connecting…', '');
+
+    device.addEventListener('gattserverdisconnected', () => {
+      characteristic = null;
+      setConnected(false);
+      addLog('Device disconnected.', 'err');
+    });
+
+    const server  = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+
+    addLog('Connected & characteristic found ✓', 'ok');
+    setStatus('Connected — ' + device.name, 'connected');
+    setConnected(true);
+
+  } catch (e) {
+    addLog('Error: ' + e.message, 'err');
+    setStatus('Connection failed', 'error');
+    device = null;
+    characteristic = null;
+  }
+});
+
+disconnectBtn.addEventListener('click', () => {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect();
+  }
+  setConnected(false);
+  addLog('Disconnected by user.');
+});
+
+vibrateBtn.addEventListener('click', async () => {
+  if (!characteristic) return;
+  try {
+    vibrateBtn.classList.add('sending');
+    addLog('→ Sending vibrate command…', 'tx');
+    await characteristic.writeValue(new Uint8Array([0x01]));
+    addLog('✓ Command sent', 'ok');
+    triggerRipple();
+    // Light haptic feedback on the phone itself (if supported)
+    if (navigator.vibrate) navigator.vibrate(80);
+  } catch (e) {
+    addLog('Send error: ' + e.message, 'err');
+    setStatus('Write failed', 'error');
+  } finally {
+    vibrateBtn.classList.remove('sending');
+  }
+});
+</script>
+</body>
+</html>
